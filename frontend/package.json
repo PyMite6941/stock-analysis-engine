@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "clean": "node scripts/clean-dist.mjs",
+    "prebuild": "node scripts/clean-dist.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run"

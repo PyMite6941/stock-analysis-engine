@@ -67,18 +67,20 @@ archive by hand, excluding the `darwin` directory, into
 builder finds the cache already populated and skips the step. Nothing is being
 signed either way; the toolchain is downloaded unconditionally.
 
-## Android — one command, not yet built
+## Android — built and verified
 
 ```powershell
 cd apps/mobile
 powershell -ExecutionPolicy Bypass -File build-apk.ps1
 ```
 
-That script does the whole thing: builds the web app with `--mode app`, runs
-`cap sync android`, copies the project to an ASCII path (see below), runs
-`gradlew assembleDebug`, and drops the APK in `apps/mobile/dist/`. Install it
-with `adb install -r apps/mobile/dist/app-debug.apk`, or copy the file to the
-phone and open it.
+That script does the whole thing: builds the web app with `--mode app`, clears
+the stale web assets (see below), runs `cap sync android`, copies the project
+to an ASCII path, runs `gradlew assembleDebug`, and drops the APK in
+`apps/mobile/dist/`. Install it with
+`adb install -r apps/mobile/dist/app-debug.apk`, or copy the file to the phone
+and open it — Android will ask permission to install from an unknown source,
+which is expected for an app that has not gone through the Play Store.
 
 To drive it from Android Studio instead:
 
@@ -89,18 +91,40 @@ npx cap sync android      # copies the latest web build into the project
 npm run open:android      # opens Android Studio
 ```
 
-**No APK has been produced yet.** This sandbox blocks `dl.google.com`, which is
-the only source for the Android Gradle Plugin, so the build stops at dependency
-resolution:
+Built and checked: the APK is a valid signed package with `AndroidManifest.xml`,
+`classes.dex`, `resources.arsc` and a signature block, and the bundled
+`index.html` references its assets relatively (`./assets/...`), which is the
+blank-window trap the `--mode app` build exists to avoid. First build takes
+~18 minutes because Gradle downloads its distribution, the Android Gradle
+Plugin and SDK platform 34; later builds reuse that cache.
 
-```
-Could not resolve com.android.tools.build:gradle:8.2.1
-```
+### It needs a JDK Gradle can actually run on
 
-`github.com` and `repo1.maven.org` both answer from here, so it is that one host
-specifically. On a normal connection it is a one-off download. Everything before
-that step — web build, sync, the ASCII copy, the wrapper starting Gradle — runs
-clean, so treat only the compile itself as unproven.
+The script points `JAVA_HOME` at Android Studio's bundled runtime
+(`C:\Program Files\Android\Android Studio\jbr`, currently JDK 21) and
+**deliberately overrides whatever `JAVA_HOME` is already set to**. Deferring to
+the existing value looks polite and is wrong: a machine with a current system
+JDK — 25 here — hands Gradle a Java it is too old to run on, and the error,
+`Unsupported class file major version`, says nothing about JDKs.
+
+The Gradle wrapper was also moved from 8.2.1 to **8.9**. Capacitor generates
+8.2.1, which predates Java 21 support entirely, so it cannot run on the bundled
+JDK either. 8.9 runs on 21 and still satisfies AGP 8.2.1's "Gradle 8.2 or
+later".
+
+### Why the script clears the web assets before syncing
+
+`cap sync` copies `frontend/dist` into `android/app/src/main/assets/public` and
+**never removes what is already there**. Vite emits a content-hashed filename
+per build, so every build left its bundle behind and the next one shipped it
+too. The first APK built here carried 30 dead JS bundles and 10 dead
+stylesheets: **14.4 MB of its 15 MB of web assets was previous builds.**
+
+The root cause is one level up and is documented in the README — Vite's own
+`emptyOutDir` fails silently inside OneDrive, so `frontend/dist` accumulated
+first and everything downstream inherited it. `npm run build` now cleans
+explicitly; this step is belt-and-braces for an assets folder that was already
+polluted.
 
 ### Why the script copies the project first
 

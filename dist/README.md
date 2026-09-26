@@ -6,7 +6,7 @@ below. See [../APPS.md](../APPS.md) for the full story.
 | File | What it is |
 |---|---|
 | `Stock Analysis Setup 0.1.0.exe` | Windows installer. Run it; the app appears in the Start menu. |
-| `Stock-Analysis-debug.apk` | Android app, once built (see below). |
+| `app-debug.apk` | Android app. Built and verified: 3.7 MB, signed, installs from a file manager. |
 
 ## Rebuild
 
@@ -24,6 +24,11 @@ Mode enabled (Settings > System > For developers). Without it the build fails
 with `Cannot create symbolic link : A required privilege is not held`. The
 already-extracted cache in `%LOCALAPPDATA%\electron-builder\Cache` works around
 it on this machine.
+
+The Android build needs a JDK that Gradle can run on. `build-apk.ps1` points at
+Android Studio's bundled runtime and overrides any `JAVA_HOME` already set — a
+current system JDK is too new for Gradle and the resulting error does not
+mention Java versions. See [../APPS.md](../APPS.md).
 
 ## Install the APK on a phone
 

@@ -176,6 +176,27 @@ returning `unknown` rather than guessing. `GET /api/asset?symbol=` returns the
 class plus capability flags, so a panel asks "does this have intraday data"
 instead of re-deriving it.
 
+## Builds clean their own output, because Vite's cleanup doesn't work here
+
+`npm run build` runs `scripts/clean-dist.mjs` first. That should be redundant —
+Vite empties `outDir` itself — and it is redundant everywhere except this repo.
+
+This project lives inside a OneDrive folder, where Node's recursive remove
+(`fs.rmSync`) fails silently against files the sync client has open or has
+virtualised. Vite swallows the failure, then writes its new content-hashed
+bundles alongside the old ones. Nothing looks wrong, because `index.html` only
+ever references the current pair.
+
+The cost stays invisible until you package. Every build left its bundle behind,
+so `cap sync` copied them all into the Android assets and electron-builder
+copied them all into the desktop app. The first APK built from this repo
+carried 30 dead JS bundles and 10 dead stylesheets — **14.4 MB of its 15 MB of
+web assets was previous builds**, and the APK was 8.78 MB instead of 3.70 MB.
+
+`unlinkSync` per file does work on OneDrive, so the cleaner walks the tree
+itself and then verifies, reporting anything it could not remove. A delete that
+fails quietly is precisely what caused this.
+
 ## Native apps (iOS, Android, desktop)
 
 The same build also ships as real apps — see [APPS.md](APPS.md).
